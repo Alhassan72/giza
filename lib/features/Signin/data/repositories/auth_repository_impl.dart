@@ -28,11 +28,6 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<UserEntity?> getSavedSession() {
-    return localDataSource.getSavedSessionUser();
-  }
-
-  @override
   Future<void> logout() {
     return localDataSource.clearSession();
   }

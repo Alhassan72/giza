@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'database_schema.dart';
-import 'database_seeder.dart';
 
 /// In-memory session database hydrated directly from the central API server.
 /// No business data or SQLite file is cached on the user's disk (`C:\`).
@@ -36,7 +35,6 @@ class AppDatabase {
       },
       onCreate: (db, version) async {
         await DatabaseSchema.createAllTables(db);
-        await DatabaseSeeder.seedInitialData(db);
       },
     );
   }

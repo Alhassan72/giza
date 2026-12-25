@@ -9,8 +9,6 @@ abstract class AuthLocalDataSource {
     required String password,
   });
 
-  Future<void> saveSessionUserId(int userId);
-  Future<UserModel?> getSavedSessionUser();
   Future<void> clearSession();
 }
 
@@ -40,12 +38,6 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
     await syncService!.pullConfigFromServer();
     return UserModel.fromMap(userMap);
   }
-
-  @override
-  Future<void> saveSessionUserId(int userId) async {}
-
-  @override
-  Future<UserModel?> getSavedSessionUser() async => null;
 
   @override
   Future<void> clearSession() async {

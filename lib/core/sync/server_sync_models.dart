@@ -41,9 +41,6 @@ class ServerAuditSummary extends Equatable {
   final int questionsCount;
   final bool hasReport;
   final int nonConformitiesCount;
-  final String? checklistPdfPath;
-  final String? reportPdfPath;
-  final String? carPdfPath;
 
   const ServerAuditSummary({
     required this.auditNumber,
@@ -59,9 +56,6 @@ class ServerAuditSummary extends Equatable {
     required this.questionsCount,
     required this.hasReport,
     required this.nonConformitiesCount,
-    this.checklistPdfPath,
-    this.reportPdfPath,
-    this.carPdfPath,
   });
 
   int get progressPercent =>
@@ -82,9 +76,6 @@ class ServerAuditSummary extends Equatable {
     questionsCount,
     hasReport,
     nonConformitiesCount,
-    checklistPdfPath,
-    reportPdfPath,
-    carPdfPath,
   ];
 }
 

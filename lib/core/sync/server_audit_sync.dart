@@ -23,18 +23,6 @@ class ServerAuditSync {
   String? consumeClaimedCarNumber(String auditNumber) =>
       _claimedCarNumbers.remove(auditNumber);
 
-  static final RegExp _yearRegex = RegExp(r'\b(19|20)\d{2}\b');
-
-  /// Extracts a 4-digit year from a date string (e.g. `15/08/2026` or `2026/08/15`).
-  static String extractYear(String? dateStr, {String? fallbackDate}) {
-    for (final candidate in [dateStr, fallbackDate]) {
-      if (candidate == null || candidate.trim().isEmpty) continue;
-      final match = _yearRegex.firstMatch(candidate);
-      if (match != null) return match.group(0)!;
-    }
-    return DateTime.now().year.toString();
-  }
-
   Future<void> pushAuditToServer(int auditId) async {
     try {
       final serverUrl = await configSync.getServerUrl();

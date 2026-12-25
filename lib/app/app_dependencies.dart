@@ -25,14 +25,12 @@ import '../features/Signin/data/data_sources/auth_local_data_source.dart';
 import '../features/Signin/data/repositories/auth_repository_impl.dart';
 import '../features/Signin/domain/repositories/auth_repository.dart';
 import '../features/Signin/domain/usecases/login_usecase.dart';
-import '../shared/entities/user_entity.dart';
 
 /// Composition root: builds all data sources, repositories and use cases.
 class AppDependencies {
   final ServerSyncService syncService;
   final ManagerLocalDataSource managerDataSource;
   final AuthRepository authRepository;
-  final UserEntity? initialUser;
   final LoginUseCase loginUseCase;
   final GetDepartmentsWithProcessesUseCase getDepartmentsUseCase;
   final CreateOrLoadAuditUseCase createOrLoadAuditUseCase;
@@ -48,7 +46,6 @@ class AppDependencies {
     required this.syncService,
     required this.managerDataSource,
     required this.authRepository,
-    required this.initialUser,
     required this.loginUseCase,
     required this.getDepartmentsUseCase,
     required this.createOrLoadAuditUseCase,
@@ -72,7 +69,6 @@ class AppDependencies {
     final authRepo = AuthRepositoryImpl(
       AuthLocalDataSourceImpl(db, syncService),
     );
-    final initialUser = await authRepo.getSavedSession();
     final selectionRepo = SelectionRepositoryImpl(
       SelectionLocalDataSourceImpl(db),
     );
@@ -90,7 +86,6 @@ class AppDependencies {
       syncService: syncService,
       managerDataSource: ManagerLocalDataSource(db, syncService),
       authRepository: authRepo,
-      initialUser: initialUser,
       loginUseCase: LoginUseCase(authRepo),
       getDepartmentsUseCase: GetDepartmentsWithProcessesUseCase(selectionRepo),
       createOrLoadAuditUseCase: CreateOrLoadAuditUseCase(questionsRepo),

@@ -29,7 +29,6 @@ class GizaAuditApp extends StatelessWidget {
       create: (_) => AuthCubit(
         loginUseCase: deps.loginUseCase,
         authRepository: deps.authRepository,
-        initialUser: deps.initialUser,
       ),
       child: MaterialApp(
         title: AppStrings.appTitle,
