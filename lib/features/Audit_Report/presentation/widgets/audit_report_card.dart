@@ -169,7 +169,7 @@ class AuditReportCard extends StatelessWidget {
               isSaving: loaded.isSaving,
               isCompleted: isCompleted,
               isManager: isManager,
-              onSave: isReadOnly ? notifyReadOnly : onSave,
+              onSave: isReadOnly ? null : onSave,
               onPreview: onPreview,
               onExportPdf: onExportPdf,
               onPrint: onPrint,

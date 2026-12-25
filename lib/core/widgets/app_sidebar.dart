@@ -68,7 +68,7 @@ class AppSidebar extends StatelessWidget {
                   isActive: activeSection == SidebarSection.notifications,
                   onTap: () => onSelectSection(SidebarSection.notifications),
                 ),
-                if (isManager)
+                if (isManager) ...[
                   SidebarItem(
                     icon: Icons.build_circle_outlined,
                     label: 'طلب إجراء تصحيحي',
@@ -77,14 +77,15 @@ class AppSidebar extends StatelessWidget {
                     onTap: () =>
                         onSelectSection(SidebarSection.correctiveActionRequest),
                   ),
-                SidebarItem(
-                  icon: Icons.assignment_late_outlined,
-                  label: 'سجل الأعمال التصحيحية',
-                  isActive:
-                      activeSection == SidebarSection.correctiveActionsLog,
-                  onTap: () =>
-                      onSelectSection(SidebarSection.correctiveActionsLog),
-                ),
+                  SidebarItem(
+                    icon: Icons.assignment_late_outlined,
+                    label: 'سجل الأعمال التصحيحية',
+                    isActive:
+                        activeSection == SidebarSection.correctiveActionsLog,
+                    onTap: () =>
+                        onSelectSection(SidebarSection.correctiveActionsLog),
+                  ),
+                ],
               ],
             ),
           ),

@@ -6,7 +6,7 @@ import '../utils/app_theme.dart';
 class DocumentActionButtons extends StatelessWidget {
   final bool isSaving;
   final String saveLabel;
-  final VoidCallback onSave;
+  final VoidCallback? onSave;
   final bool showSaveSpinner;
   final String previewLabel;
   final VoidCallback onPreview;
@@ -20,7 +20,7 @@ class DocumentActionButtons extends StatelessWidget {
     super.key,
     required this.isSaving,
     required this.saveLabel,
-    required this.onSave,
+    this.onSave,
     this.showSaveSpinner = false,
     required this.previewLabel,
     required this.onPreview,
@@ -35,18 +35,22 @@ class DocumentActionButtons extends StatelessWidget {
       spacing: 10,
       runSpacing: 8,
       children: [
-        OutlinedButton.icon(
-          onPressed: isSaving ? null : onSave,
-          icon: showSaveSpinner && isSaving
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.save_outlined, size: 18),
-          label: Text(saveLabel),
-          style: _outlinedStyle(AppColors.textPrimary, AppColors.borderStrong),
-        ),
+        if (onSave != null)
+          OutlinedButton.icon(
+            onPressed: isSaving ? null : onSave,
+            icon: showSaveSpinner && isSaving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.save_outlined, size: 18),
+            label: Text(saveLabel),
+            style: _outlinedStyle(
+              AppColors.textPrimary,
+              AppColors.borderStrong,
+            ),
+          ),
         OutlinedButton.icon(
           onPressed: onPreview,
           icon: const Icon(Icons.visibility_outlined, size: 18),

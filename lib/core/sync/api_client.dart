@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,7 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 /// Lightweight HTTP client for communicating with the GIZA AuditFlow server.
-/// Attaches Bearer auth token automatically and tracks live connectivity.
+/// Attaches Bearer auth token automatically and tracks live connectivity
+/// without triggering false offline screens on transient socket hiccups.
 class ApiClient {
   ApiClient._();
 
@@ -14,13 +16,27 @@ class ApiClient {
 
   static const Duration defaultTimeout = Duration(seconds: 10);
   static const Duration uploadTimeout = Duration(seconds: 60);
+  static const int _failureThreshold = 2;
 
   final http.Client _client = http.Client();
   final ValueNotifier<bool> isServerOffline = ValueNotifier<bool>(false);
+  int _consecutiveFailures = 0;
   String? _authToken;
 
   void setAuthToken(String? token) => _authToken = token;
   void clearAuthToken() => _authToken = null;
+
+  void _recordSuccess() {
+    _consecutiveFailures = 0;
+    if (isServerOffline.value) isServerOffline.value = false;
+  }
+
+  void _recordNetworkFailure() {
+    _consecutiveFailures++;
+    if (_consecutiveFailures >= _failureThreshold && !isServerOffline.value) {
+      isServerOffline.value = true;
+    }
+  }
 
   Map<String, String> _authHeaders([Map<String, String>? extra]) => {
     if (_authToken != null && _authToken!.isNotEmpty)
@@ -41,10 +57,26 @@ class ApiClient {
       Uri.parse('${normalizeBaseUrl(baseUrl)}$path');
 
   Future<bool> checkHealth(String baseUrl) async {
-    final data = await getJson(baseUrl, '/api/health');
-    final ok = data != null && data['status'] == 'ok';
-    isServerOffline.value = !ok;
-    return ok;
+    try {
+      final res = await _client
+          .get(
+            _uri(baseUrl, '/api/health'),
+            headers: const {'Accept': 'application/json'},
+          )
+          .timeout(defaultTimeout);
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        if (decoded is Map<String, dynamic> && decoded['status'] == 'ok') {
+          _recordSuccess();
+          return true;
+        }
+      }
+      isServerOffline.value = true;
+      return false;
+    } catch (_) {
+      isServerOffline.value = true;
+      return false;
+    }
   }
 
   Future<Map<String, dynamic>?> getJson(String baseUrl, String path) async {
@@ -55,12 +87,21 @@ class ApiClient {
             headers: _authHeaders({'Accept': 'application/json'}),
           )
           .timeout(defaultTimeout);
-      isServerOffline.value = false;
+      _recordSuccess();
       if (res.statusCode < 200 || res.statusCode >= 300) return null;
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
       return decoded is Map<String, dynamic> ? decoded : null;
+    } on SocketException {
+      _recordNetworkFailure();
+      return null;
+    } on TimeoutException {
+      _recordNetworkFailure();
+      return null;
+    } on http.ClientException {
+      _recordNetworkFailure();
+      return null;
     } catch (_) {
-      isServerOffline.value = true;
+      // Do not mark server offline on non-network errors (e.g. JSON parsing).
       return null;
     }
   }
@@ -93,15 +134,23 @@ class ApiClient {
             body: jsonEncode(body),
           )
           .timeout(defaultTimeout);
-      isServerOffline.value = false;
+      _recordSuccess();
       Map<String, dynamic>? parsed;
       try {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));
         if (decoded is Map<String, dynamic>) parsed = decoded;
       } catch (_) {}
       return (statusCode: res.statusCode, body: parsed);
+    } on SocketException {
+      _recordNetworkFailure();
+      return null;
+    } on TimeoutException {
+      _recordNetworkFailure();
+      return null;
+    } on http.ClientException {
+      _recordNetworkFailure();
+      return null;
     } catch (_) {
-      isServerOffline.value = true;
       return null;
     }
   }
@@ -126,15 +175,23 @@ class ApiClient {
       final res = await _client
           .post(_uri(baseUrl, '/api/files/upload'), headers: headers, body: bytes)
           .timeout(uploadTimeout);
-      isServerOffline.value = false;
+      _recordSuccess();
       if (res.statusCode < 200 || res.statusCode >= 300) return null;
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
       if (decoded is Map<String, dynamic>) {
         return decoded['server_ref'] as String?;
       }
       return null;
+    } on SocketException {
+      _recordNetworkFailure();
+      return null;
+    } on TimeoutException {
+      _recordNetworkFailure();
+      return null;
+    } on http.ClientException {
+      _recordNetworkFailure();
+      return null;
     } catch (_) {
-      isServerOffline.value = true;
       return null;
     }
   }
@@ -153,11 +210,19 @@ class ApiClient {
       final res = await _client
           .get(_uri(baseUrl, '/api/files/$encodedPath'), headers: _authHeaders())
           .timeout(uploadTimeout);
-      isServerOffline.value = false;
+      _recordSuccess();
       if (res.statusCode < 200 || res.statusCode >= 300) return null;
       return res.bodyBytes;
+    } on SocketException {
+      _recordNetworkFailure();
+      return null;
+    } on TimeoutException {
+      _recordNetworkFailure();
+      return null;
+    } on http.ClientException {
+      _recordNetworkFailure();
+      return null;
     } catch (_) {
-      isServerOffline.value = true;
       return null;
     }
   }

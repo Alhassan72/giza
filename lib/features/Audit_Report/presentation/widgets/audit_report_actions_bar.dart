@@ -7,7 +7,7 @@ class AuditReportActionsBar extends StatelessWidget {
   final bool isSaving;
   final bool isCompleted;
   final bool isManager;
-  final VoidCallback onSave;
+  final VoidCallback? onSave;
   final VoidCallback onPreview;
   final VoidCallback onExportPdf;
   final VoidCallback onPrint;
@@ -20,7 +20,7 @@ class AuditReportActionsBar extends StatelessWidget {
     required this.isSaving,
     required this.isCompleted,
     this.isManager = false,
-    required this.onSave,
+    this.onSave,
     required this.onPreview,
     required this.onExportPdf,
     required this.onPrint,

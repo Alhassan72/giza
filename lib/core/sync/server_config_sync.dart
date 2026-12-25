@@ -106,7 +106,7 @@ class ServerConfigSync {
             await txn.insert('users', {
               'id': u['id'],
               'username': u['username'],
-              'password': u['password'],
+              'password': (u['password'] as String?) ?? '',
               'full_name': u['full_name'],
               'role': u['role'],
               'title': u['title'],

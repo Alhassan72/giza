@@ -11,6 +11,11 @@ import 'questions_state.dart';
 class QuestionsCubit extends Cubit<QuestionsState> {
   final CreateOrLoadAuditUseCase createOrLoadAuditUseCase;
   final SaveQuestionsUseCase saveQuestionsUseCase;
+  bool _hasUnsavedChanges = false;
+
+  bool get hasUnsavedChanges =>
+      _hasUnsavedChanges ||
+      (state is QuestionsLoaded && (state as QuestionsLoaded).audit.id == null);
 
   QuestionsCubit({
     required this.createOrLoadAuditUseCase,
@@ -56,6 +61,7 @@ class QuestionsCubit extends Cubit<QuestionsState> {
       if (isClosed) return;
       final notes = await _fetchNotes(result.audit.id);
       if (isClosed) return;
+      _hasUnsavedChanges = result.audit.id == null;
       emit(
         QuestionsLoaded(audit: result.audit, items: result.items, notes: notes),
       );
@@ -75,6 +81,7 @@ class QuestionsCubit extends Cubit<QuestionsState> {
       if (isClosed) return;
       final notes = await _fetchNotes(result.audit.id);
       if (isClosed) return;
+      _hasUnsavedChanges = false;
       emit(
         QuestionsLoaded(audit: result.audit, items: result.items, notes: notes),
       );
@@ -88,12 +95,14 @@ class QuestionsCubit extends Cubit<QuestionsState> {
   void updateAuditMetadata(AuditEntity updatedAudit) {
     final current = state;
     if (current is! QuestionsLoaded) return;
+    _hasUnsavedChanges = true;
     emit(current.copyWith(audit: updatedAudit, clearFeedback: true));
   }
 
   void addItem() {
     final current = state;
     if (current is! QuestionsLoaded) return;
+    _hasUnsavedChanges = true;
     final nextNumber = current.items.length + 1;
     final updatedItems = [
       ...current.items,
@@ -112,6 +121,7 @@ class QuestionsCubit extends Cubit<QuestionsState> {
     final current = state;
     if (current is! QuestionsLoaded) return;
     if (index < 0 || index >= current.items.length) return;
+    _hasUnsavedChanges = true;
     final updatedItems = List<QuestionItemEntity>.from(current.items);
     updatedItems[index] = updated;
     emit(current.copyWith(items: updatedItems, clearFeedback: true));
@@ -121,6 +131,7 @@ class QuestionsCubit extends Cubit<QuestionsState> {
     final current = state;
     if (current is! QuestionsLoaded) return;
     if (index < 0 || index >= current.items.length) return;
+    _hasUnsavedChanges = true;
     final updatedItems = List<QuestionItemEntity>.from(current.items)
       ..removeAt(index);
 
@@ -152,6 +163,7 @@ class QuestionsCubit extends Cubit<QuestionsState> {
       final latestNotes = state is QuestionsLoaded
           ? (state as QuestionsLoaded).notes
           : current.notes;
+      _hasUnsavedChanges = false;
       emit(
         QuestionsLoaded(
           audit: result.audit,

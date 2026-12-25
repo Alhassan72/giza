@@ -118,13 +118,17 @@ class QuestionsPageActions {
 
   Future<void> goToAuditReport(
     BuildContext context,
-    QuestionsLoaded loaded,
-  ) async {
+    QuestionsLoaded loaded, {
+    bool readOnly = false,
+  }) async {
     if (loaded.isSaving) return;
-    if (!validateForm(context, loaded)) return;
     final cubit = context.read<QuestionsCubit>();
-    final saved = await cubit.save(keepBusy: true);
-    if (!saved || !context.mounted) return;
+    final shouldSave = !readOnly && cubit.hasUnsavedChanges;
+    if (shouldSave) {
+      if (!validateForm(context, loaded)) return;
+      final saved = await cubit.save(keepBusy: true);
+      if (!saved || !context.mounted) return;
+    }
     final latest = cubit.state;
     if (latest is! QuestionsLoaded) return;
 
@@ -134,7 +138,10 @@ class QuestionsPageActions {
           .length;
       await onOpenAuditReport(latest.audit, nonConformities);
     } finally {
-      if (context.mounted && latest.audit.id != null && !cubit.isClosed) {
+      if (shouldSave &&
+          context.mounted &&
+          latest.audit.id != null &&
+          !cubit.isClosed) {
         await cubit.loadExistingAudit(latest.audit.id!);
       } else if (!cubit.isClosed) {
         cubit.setBusy(false);

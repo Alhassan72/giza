@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../sync/api_client.dart';
@@ -24,11 +26,32 @@ class ServerConnectionGate extends StatefulWidget {
 class _ServerConnectionGateState extends State<ServerConnectionGate> {
   bool _initialCheck = true;
   bool _retrying = false;
+  Timer? _autoRetryTimer;
 
   @override
   void initState() {
     super.initState();
+    ApiClient.instance.isServerOffline.addListener(_onConnectivityChanged);
     _checkConnection(isInitial: true);
+  }
+
+  @override
+  void dispose() {
+    ApiClient.instance.isServerOffline.removeListener(_onConnectivityChanged);
+    _autoRetryTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onConnectivityChanged() {
+    if (ApiClient.instance.isServerOffline.value) {
+      _autoRetryTimer ??= Timer.periodic(
+        const Duration(seconds: 5),
+        (_) => widget.syncService.testConnection(),
+      );
+    } else {
+      _autoRetryTimer?.cancel();
+      _autoRetryTimer = null;
+    }
   }
 
   Future<void> _checkConnection({bool isInitial = false}) async {

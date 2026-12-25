@@ -19,8 +19,10 @@ class SelectionCubit extends Cubit<SelectionState> {
     try {
       await syncService?.pullConfigFromServer();
       final departments = await getDepartmentsUseCase();
+      if (isClosed) return;
       final locked =
           await syncService?.getLockedProcessesForCurrentCycle() ?? const {};
+      if (isClosed) return;
       final now = DateTime.now();
       final formattedDate =
           '${now.year}/${now.month.toString().padLeft(2, '0')}/${now.day.toString().padLeft(2, '0')}';
@@ -37,7 +39,9 @@ class SelectionCubit extends Cubit<SelectionState> {
         ),
       );
     } catch (_) {
-      emit(const SelectionError('تعذر تحميل قائمة الإدارات والعمليات'));
+      if (!isClosed) {
+        emit(const SelectionError('تعذر تحميل قائمة الإدارات والعمليات'));
+      }
     }
   }
 
@@ -47,6 +51,7 @@ class SelectionCubit extends Cubit<SelectionState> {
     try {
       final locked =
           await syncService?.getLockedProcessesForCurrentCycle() ?? const {};
+      if (isClosed) return;
       final selected = current.selectedProcess;
       final stillValid = selected != null && !locked.containsKey(selected.id);
       final nextProc = stillValid

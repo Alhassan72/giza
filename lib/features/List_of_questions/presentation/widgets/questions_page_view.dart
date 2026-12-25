@@ -64,7 +64,7 @@ class _QuestionsPageViewState extends State<QuestionsPageView> {
           isSaving: loaded.isSaving,
           formCode: loaded.audit.formCode,
           onBack: () => Navigator.of(context).pop(),
-          onSave: isReadOnly ? notifyReadOnly : () => _actions.save(context),
+          onSave: isReadOnly ? null : () => _actions.save(context),
           onRequestRevision: widget.user.isManager
               ? () => _actions.requestRevision(context, loaded)
               : null,
@@ -76,7 +76,11 @@ class _QuestionsPageViewState extends State<QuestionsPageView> {
           onPrint: () => _actions.printPdf(context, loaded),
           onNextReport: loaded.isSaving
               ? null
-              : () => _actions.goToAuditReport(context, loaded),
+              : () => _actions.goToAuditReport(
+                  context,
+                  loaded,
+                  readOnly: isReadOnly,
+                ),
         ),
         Expanded(
           child: QuestionsChecklistBody(

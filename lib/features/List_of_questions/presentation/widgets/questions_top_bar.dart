@@ -9,7 +9,7 @@ class QuestionsTopBar extends StatelessWidget {
   final bool isSaving;
   final String formCode;
   final VoidCallback onBack;
-  final VoidCallback onSave;
+  final VoidCallback? onSave;
   final VoidCallback onPreview;
   final VoidCallback onExportPdf;
   final VoidCallback onPrint;
@@ -23,7 +23,7 @@ class QuestionsTopBar extends StatelessWidget {
     required this.isSaving,
     required this.formCode,
     required this.onBack,
-    required this.onSave,
+    this.onSave,
     required this.onPreview,
     required this.onExportPdf,
     required this.onPrint,
