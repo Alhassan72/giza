@@ -124,10 +124,7 @@ class ManagerDashboardContent extends StatelessWidget {
               loadAllCars: () =>
                   deps.getAllCorrectiveActionsUseCase(isManager: true),
             ),
-            ManagerDepartmentsTab(
-              departments: loaded.departments,
-              currentCycle: loaded.currentCycle,
-            ),
+            ManagerDepartmentsTab(departments: loaded.departments),
           ],
         );
       },

@@ -156,6 +156,33 @@ class ManagerDashboardCubit extends Cubit<ManagerDashboardState> {
     _emitFeedback('تم حذف العملية بنجاح');
   }
 
+  Future<void> releaseAuditLock(String auditNumber) async {
+    final ok = await dataSource.releaseAuditLock(auditNumber);
+    await loadAll(silent: true);
+    _emitFeedback(
+      ok
+          ? 'تم فك حجز المراجعة $auditNumber بنجاح'
+          : 'تعذر فك حجز المراجعة (تأكد أنها ليست معتمدة ومغلقة)',
+      isError: !ok,
+    );
+  }
+
+  Future<void> toggleAuditStatus(
+    String auditNumber, {
+    required bool reopen,
+  }) async {
+    final ok = await dataSource.toggleAuditStatus(auditNumber, reopen: reopen);
+    await loadAll(silent: true);
+    _emitFeedback(
+      ok
+          ? (reopen
+                ? 'تم فتح المراجعة $auditNumber للتعديل مع الاحتفاظ بالبيانات السابقة'
+                : 'تم إغلاق المراجعة $auditNumber كمعتمدة')
+          : 'تعذر تحديث حالة المراجعة',
+      isError: !ok,
+    );
+  }
+
   Future<void> startNewCycle(String cycleName) async {
     if (cycleName.trim().isEmpty) return;
     await dataSource.startNewAuditCycle(cycleName);

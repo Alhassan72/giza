@@ -54,6 +54,18 @@ class AuditFlowCoordinator {
       return;
     }
 
+    if (claim.reopened && claim.auditNumber != null) {
+      deps.syncService.consumeClaimedAuditNumber(process.id);
+      await openAuditByNumber(
+        context,
+        user: user,
+        onLogout: onLogout,
+        onNavigateSection: onNavigateSection,
+        auditNumber: claim.auditNumber!,
+      );
+      return;
+    }
+
     await _pushChecklist(
       context,
       user: user,
@@ -83,23 +95,14 @@ class AuditFlowCoordinator {
     required VoidCallback onLogout,
     required ValueChanged<SidebarSection> onNavigateSection,
     required AuditEntity audit,
-  }) async {
-    final localId =
-        await deps.syncService.ensureAuditInLocalDbByNumber(
-          audit.auditNumber,
-        ) ??
-        audit.id;
-    if (localId == null || !context.mounted) return;
-
-    await _pushChecklist(
+  }) {
+    return openAuditByNumber(
       context,
       user: user,
       onLogout: onLogout,
       onNavigateSection: onNavigateSection,
-      createCubit: () => QuestionsCubit(
-        createOrLoadAuditUseCase: deps.createOrLoadAuditUseCase,
-        saveQuestionsUseCase: deps.saveQuestionsUseCase,
-      )..loadExistingAudit(localId),
+      auditNumber: audit.auditNumber,
+      fallbackId: audit.id,
     );
   }
 
@@ -109,21 +112,28 @@ class AuditFlowCoordinator {
     required VoidCallback onLogout,
     required ValueChanged<SidebarSection> onNavigateSection,
     required String auditNumber,
+    int? fallbackId,
   }) async {
-    final localId = await deps.syncService.ensureAuditInLocalDbByNumber(
-      auditNumber,
-    );
-    if (localId == null || !context.mounted) return;
-
-    await _pushChecklist(
-      context,
-      user: user,
-      onLogout: onLogout,
-      onNavigateSection: onNavigateSection,
-      createCubit: () => QuestionsCubit(
-        createOrLoadAuditUseCase: deps.createOrLoadAuditUseCase,
-        saveQuestionsUseCase: deps.saveQuestionsUseCase,
-      )..loadExistingAudit(localId),
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (routeCtx) => _RemoteAuditLoaderPage(
+          auditNumber: auditNumber,
+          fallbackId: fallbackId,
+          deps: deps,
+          user: user,
+          onLogout: onLogout,
+          onNavigateSection: onNavigateSection,
+          onOpenAuditReport: (audit, nonConformitiesCount) =>
+              _openAuditReport(
+                context,
+                user: user,
+                onLogout: onLogout,
+                onNavigateSection: onNavigateSection,
+                audit: audit,
+                nonConformitiesCount: nonConformitiesCount,
+              ),
+        ),
+      ),
     );
   }
 
@@ -185,6 +195,97 @@ class AuditFlowCoordinator {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Immediately pushes a smooth loading screen while fetching the audit from
+/// the server, avoiding any UI freeze/lag before opening the checklist.
+class _RemoteAuditLoaderPage extends StatefulWidget {
+  final String auditNumber;
+  final int? fallbackId;
+  final AppDependencies deps;
+  final UserEntity user;
+  final VoidCallback onLogout;
+  final ValueChanged<SidebarSection> onNavigateSection;
+  final Future<void> Function(AuditEntity audit, int nonConformitiesCount)
+  onOpenAuditReport;
+
+  const _RemoteAuditLoaderPage({
+    required this.auditNumber,
+    required this.fallbackId,
+    required this.deps,
+    required this.user,
+    required this.onLogout,
+    required this.onNavigateSection,
+    required this.onOpenAuditReport,
+  });
+
+  @override
+  State<_RemoteAuditLoaderPage> createState() => _RemoteAuditLoaderPageState();
+}
+
+class _RemoteAuditLoaderPageState extends State<_RemoteAuditLoaderPage> {
+  late final Future<int?> _loadFuture = widget.deps.syncService
+      .ensureAuditInLocalDbByNumber(widget.auditNumber)
+      .then((id) => id ?? widget.fallbackId);
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<int?>(
+      future: _loadFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 14),
+                  Text(
+                    'جاري تحميل بيانات المراجعة من السيرفر...',
+                    style: TextStyle(fontSize: 13.5),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        final localId = snapshot.data;
+        if (localId == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('تعذر فتح المراجعة')),
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('تعذر تحميل بيانات المراجعة من السيرفر.'),
+                  const SizedBox(height: 14),
+                  ElevatedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('رجوع'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return BlocProvider(
+          create: (_) => QuestionsCubit(
+            createOrLoadAuditUseCase: widget.deps.createOrLoadAuditUseCase,
+            saveQuestionsUseCase: widget.deps.saveQuestionsUseCase,
+          )..loadExistingAudit(localId),
+          child: ListOfQuestionsPage(
+            user: widget.user,
+            onLogout: widget.onLogout,
+            onNavigateSection: widget.onNavigateSection,
+            onOpenAuditReport: widget.onOpenAuditReport,
+          ),
+        );
+      },
     );
   }
 }

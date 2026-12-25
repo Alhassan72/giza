@@ -17,6 +17,14 @@ class ManagerLocalDataSource {
     return syncService.loadAllAuditsForManager();
   }
 
+  Future<bool> releaseAuditLock(String auditNumber) {
+    return syncService.releaseAuditLock(auditNumber);
+  }
+
+  Future<bool> toggleAuditStatus(String auditNumber, {required bool reopen}) {
+    return syncService.toggleAuditStatus(auditNumber, reopen: reopen);
+  }
+
   Future<String> getCurrentCycle() => syncService.getCurrentCycle();
 
   Future<void> startNewAuditCycle(String newCycle) async {

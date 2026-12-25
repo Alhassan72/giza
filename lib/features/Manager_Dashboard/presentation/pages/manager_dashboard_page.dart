@@ -5,7 +5,7 @@ import '../../../../app/app_dependencies.dart';
 import '../../../../core/navigation/sidebar_section.dart';
 import '../../../../core/presentation/app_shell_cubit.dart';
 import '../../../../core/widgets/app_shell.dart';
-import '../../../../core/widgets/server_settings_dialog.dart';
+import '../../../../core/widgets/notification_toast.dart';
 import '../../../../shared/entities/user_entity.dart';
 import '../controllers/manager_dashboard_actions.dart';
 import '../cubit/manager_dashboard_cubit.dart';
@@ -64,34 +64,34 @@ class _ManagerDashboardView extends StatelessWidget {
       onLogout: onLogout,
       deps: deps,
     );
-    return BlocBuilder<AppShellCubit, AppShellState>(
-      builder: (context, shell) {
-        return DefaultTabController(
-          length: 3,
-          child: AppShell(
-            user: user,
-            onLogout: onLogout,
-            activeSection: shell.activeSection,
-            unreadNotificationsCount: shell.unreadNotifications,
-            onNavigateSection: (section) =>
-                actions.navigateSection(context, section, fromDrawer: true),
-            onOpenServerSettings: () => ServerSettingsDialog.show(
-              context,
-              syncService: deps.syncService,
-            ),
-            header: shell.activeSection == SidebarSection.home
-                ? const ManagerDashboardTabBar()
-                : null,
-            child: ManagerDashboardContent(
+    return NotificationToastListener(
+      onOpenNotifications: (section) =>
+          actions.navigateSection(context, section, fromDrawer: false),
+      child: BlocBuilder<AppShellCubit, AppShellState>(
+        builder: (context, shell) {
+          return DefaultTabController(
+            length: 3,
+            child: AppShell(
               user: user,
               onLogout: onLogout,
-              deps: deps,
-              shell: shell,
-              actions: actions,
+              activeSection: shell.activeSection,
+              unreadNotificationsCount: shell.unreadNotifications,
+              onNavigateSection: (section) =>
+                  actions.navigateSection(context, section, fromDrawer: true),
+              header: shell.activeSection == SidebarSection.home
+                  ? const ManagerDashboardTabBar()
+                  : null,
+              child: ManagerDashboardContent(
+                user: user,
+                onLogout: onLogout,
+                deps: deps,
+                shell: shell,
+                actions: actions,
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

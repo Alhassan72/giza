@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'app/app_dependencies.dart';
 import 'core/strings/app_strings.dart';
 import 'core/utils/app_theme.dart';
+import 'core/widgets/server_unavailable_page.dart';
 import 'features/Manager_Dashboard/presentation/pages/manager_dashboard_page.dart';
 import 'features/Selection Page/presentation/pages/selection_page.dart';
 import 'features/Signin/presentation/cubit/auth_cubit.dart';
@@ -41,6 +42,10 @@ class GizaAuditApp extends StatelessWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         theme: AppTheme.lightTheme,
+        builder: (context, child) => ServerConnectionGate(
+          syncService: deps.syncService,
+          child: child ?? const SizedBox.shrink(),
+        ),
         home: BlocBuilder<AuthCubit, AuthState>(
           builder: (context, state) {
             if (state is! AuthAuthenticated) return const SigninPage();

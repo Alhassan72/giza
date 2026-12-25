@@ -15,3 +15,9 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+
+## Server
+build -> dart compile exe bin/server.dart -o giza_server.exe
+
+## App
+build -> flutter build windows --release --split-debug-info=debug-info

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../navigation/sidebar_section.dart';
-import '../strings/app_strings.dart';
 import '../utils/app_theme.dart';
 import 'app_sidebar_components.dart';
 
@@ -12,7 +11,6 @@ class AppSidebar extends StatelessWidget {
   final String userTitle;
   final SidebarSection activeSection;
   final ValueChanged<SidebarSection> onSelectSection;
-  final VoidCallback? onOpenServerSettings;
   final VoidCallback onLogout;
   final int unreadNotificationsCount;
   final bool isManager;
@@ -23,7 +21,6 @@ class AppSidebar extends StatelessWidget {
     required this.userTitle,
     required this.activeSection,
     required this.onSelectSection,
-    this.onOpenServerSettings,
     required this.onLogout,
     this.unreadNotificationsCount = 0,
     this.isManager = false,
@@ -88,13 +85,6 @@ class AppSidebar extends StatelessWidget {
                   onTap: () =>
                       onSelectSection(SidebarSection.correctiveActionsLog),
                 ),
-                if (onOpenServerSettings != null)
-                  SidebarItem(
-                    icon: Icons.dns_outlined,
-                    label: 'إعدادات السيرفر والمزامنة',
-                    isActive: false,
-                    onTap: onOpenServerSettings!,
-                  ),
               ],
             ),
           ),
@@ -130,11 +120,6 @@ class AppSidebar extends StatelessWidget {
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  AppStrings.formCode,
-                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                 ),
               ],
             ),

@@ -119,7 +119,7 @@ class AuditReportLocalDataSourceImpl implements AuditReportLocalDataSource {
     });
 
     if (syncService != null) {
-      unawaited(syncService!.pushAuditToServer(model.auditId));
+      await syncService!.pushAuditToServer(model.auditId);
     }
 
     final rows = await db.query(

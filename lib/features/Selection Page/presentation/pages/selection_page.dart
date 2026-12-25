@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../app/app_dependencies.dart';
 import '../../../../core/presentation/app_shell_cubit.dart';
 import '../../../../core/widgets/app_shell.dart';
+import '../../../../core/widgets/notification_toast.dart';
 import '../../../../shared/entities/user_entity.dart';
 import '../controllers/selection_actions.dart';
 import '../cubit/selection_cubit.dart';
@@ -63,24 +64,28 @@ class _SelectionView extends StatelessWidget {
       onLogout: onLogout,
       deps: deps,
     );
-    return BlocBuilder<AppShellCubit, AppShellState>(
-      builder: (context, shell) {
-        return AppShell(
-          user: user,
-          onLogout: onLogout,
-          activeSection: shell.activeSection,
-          unreadNotificationsCount: shell.unreadNotifications,
-          onNavigateSection: (section) =>
-              actions.navigateSection(context, section, fromDrawer: true),
-          child: SelectionContent(
+    return NotificationToastListener(
+      onOpenNotifications: (section) =>
+          actions.navigateSection(context, section, fromDrawer: false),
+      child: BlocBuilder<AppShellCubit, AppShellState>(
+        builder: (context, shell) {
+          return AppShell(
             user: user,
             onLogout: onLogout,
-            deps: deps,
-            shell: shell,
-            actions: actions,
-          ),
-        );
-      },
+            activeSection: shell.activeSection,
+            unreadNotificationsCount: shell.unreadNotifications,
+            onNavigateSection: (section) =>
+                actions.navigateSection(context, section, fromDrawer: true),
+            child: SelectionContent(
+              user: user,
+              onLogout: onLogout,
+              deps: deps,
+              shell: shell,
+              actions: actions,
+            ),
+          );
+        },
+      ),
     );
   }
 }

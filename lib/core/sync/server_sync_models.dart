@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../shared/constants/audit_status.dart';
+
 class LockedProcessInfo extends Equatable {
   final int processId;
   final String auditorName;
@@ -62,27 +64,8 @@ class ServerAuditSummary extends Equatable {
     this.carPdfPath,
   });
 
-  int get progressPercent {
-    switch (status) {
-      case 'تمت الموافقة':
-      case 'مكتملة':
-        return 100;
-      case 'تحت الانتظار':
-        return 90;
-      case 'تحتاج إعادة نظر':
-        return 60;
-      case 'تقرير المراجعة قيد التنفيذ':
-        return 75;
-      case 'قائمة الأسئلة مكتملة':
-        return 50;
-      case 'قائمة الأسئلة قيد التنفيذ':
-        return questionsCount > 0 ? 30 : 15;
-      case 'قيد التنفيذ':
-        return 15;
-      default:
-        return 0;
-    }
-  }
+  int get progressPercent =>
+      AuditStatus.progressFor(status, questionsCount: questionsCount);
 
   @override
   List<Object?> get props => [

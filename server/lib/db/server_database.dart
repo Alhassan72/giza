@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
+import '../utils/password_helper.dart';
 import 'server_seed_data.dart';
 
 /// Manages the central SQLite database and file uploads directory.
@@ -39,6 +40,7 @@ class ServerDatabase {
     );
     instance._createTables();
     instance._seedIfEmpty();
+    instance._migratePlainTextPasswords();
     return instance;
   }
 
@@ -188,6 +190,14 @@ class ServerDatabase {
         FOREIGN KEY (audit_id) REFERENCES audits(id) ON DELETE CASCADE
       );
 
+      CREATE TABLE IF NOT EXISTS sessions (
+        token TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        username TEXT NOT NULL,
+        role TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS notifications (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         recipient_username TEXT NOT NULL,
@@ -227,7 +237,7 @@ class ServerDatabase {
       for (final u in ServerSeedData.users) {
         stmt.execute([
           u['username'],
-          u['password'],
+          PasswordHelper.hash(u['password']!),
           u['full_name'],
           u['role'],
           u['title'],
@@ -260,6 +270,19 @@ class ServerDatabase {
       "INSERT OR IGNORE INTO settings (key, value) VALUES ('audit_cycle', ?)",
       [defaultCycle],
     );
+  }
+
+  void _migratePlainTextPasswords() {
+    final rows = db.select('SELECT id, password FROM users');
+    final stmt = db.prepare('UPDATE users SET password = ? WHERE id = ?');
+    for (final row in rows) {
+      final id = row['id'] as int;
+      final pwd = (row['password'] as String?) ?? '';
+      if (pwd.isNotEmpty && !PasswordHelper.isHashed(pwd)) {
+        stmt.execute([PasswordHelper.hash(pwd), id]);
+      }
+    }
+    stmt.dispose();
   }
 
   String getSetting(String key, String fallback) {

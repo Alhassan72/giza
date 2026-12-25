@@ -16,7 +16,6 @@ class AppShell extends StatelessWidget {
   final int unreadNotificationsCount;
   final Widget child;
   final Widget? header;
-  final VoidCallback? onOpenServerSettings;
   final bool useDesktopSidebar;
   final bool showTopBar;
 
@@ -29,7 +28,6 @@ class AppShell extends StatelessWidget {
     required this.child,
     this.unreadNotificationsCount = 0,
     this.header,
-    this.onOpenServerSettings,
     this.useDesktopSidebar = false,
     this.showTopBar = true,
   });
@@ -45,7 +43,6 @@ class AppShell extends StatelessWidget {
       isManager: user.isManager,
       unreadNotificationsCount: unreadNotificationsCount,
       onSelectSection: onNavigateSection,
-      onOpenServerSettings: onOpenServerSettings,
       onLogout: onLogout,
     );
 

@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../database/app_database.dart';
 import '../sync/api_client.dart';
@@ -95,19 +95,9 @@ class EvidenceHelper {
     return '${data.text.trim()}\n($fileLabel)';
   }
 
-  static Future<String> copyAttachment(String sourcePath) async {
-    final dir = await getApplicationSupportDirectory();
-    final attachDir = Directory(p.join(dir.path, 'evidence_attachments'));
-    if (!await attachDir.exists()) {
-      await attachDir.create(recursive: true);
-    }
-    final ext = p.extension(sourcePath);
-    final base = p.basenameWithoutExtension(sourcePath);
-    final uniqueName = '${DateTime.now().millisecondsSinceEpoch}_$base$ext';
-    final destPath = p.join(attachDir.path, uniqueName);
-    await File(sourcePath).copy(destPath);
-    return destPath;
-  }
+  /// Keeps the picked file path directly without caching a copy on `C:\`.
+  /// Files are uploaded straight to the server on save.
+  static Future<String> copyAttachment(String sourcePath) async => sourcePath;
 
   /// Uploads any local evidence attachments to the server if they aren't
   /// already `server://` references, returning the updated encoded evidence.
@@ -148,37 +138,28 @@ class EvidenceHelper {
     return encode(text: data.text, files: updatedFiles);
   }
 
-  static Future<String?> _resolveLocalFile(String filePath) async {
+  /// Loads attachment bytes directly into memory (no permanent disk cache).
+  static Future<Uint8List?> _loadBytes(String filePath) async {
     if (!isServerFile(filePath)) {
-      return await File(filePath).exists() ? filePath : null;
+      final file = File(filePath);
+      return await file.exists() ? file.readAsBytes() : null;
     }
 
     final relPath = serverFileName(filePath);
     if (relPath.isEmpty) return null;
 
-    final dir = await getApplicationSupportDirectory();
-    final cacheRoot = p.join(dir.path, 'evidence_cache');
-    final segments = relPath.split('/').where((s) => s.isNotEmpty).toList();
-    if (segments.isEmpty) return null;
-
-    final cachedFile = File(p.joinAll([cacheRoot, ...segments]));
-    if (await cachedFile.exists()) return cachedFile.path;
-    await cachedFile.parent.create(recursive: true);
-
     final serverUrl = await ServerConfigSync(AppDatabase.instance).getServerUrl();
-    final bytes = await ApiClient.instance.downloadFile(serverUrl, relPath);
-    if (bytes == null || bytes.isEmpty) return null;
-
-    await cachedFile.writeAsBytes(bytes, flush: true);
-    return cachedFile.path;
+    final raw = await ApiClient.instance.downloadFile(serverUrl, relPath);
+    if (raw == null || raw.isEmpty) return null;
+    return Uint8List.fromList(raw);
   }
 
   static Future<void> openAttachment(
     BuildContext context,
     String filePath,
   ) async {
-    final resolvedPath = await _resolveLocalFile(filePath);
-    if (resolvedPath == null) {
+    final bytes = await _loadBytes(filePath);
+    if (bytes == null) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -190,9 +171,8 @@ class EvidenceHelper {
       return;
     }
 
-    final file = File(resolvedPath);
-    final name = fileNameFor(resolvedPath);
-    if (isImagePath(resolvedPath) && context.mounted) {
+    final name = fileNameFor(filePath);
+    if (isImagePath(filePath) && context.mounted) {
       await showDialog<void>(
         context: context,
         builder: (ctx) => Dialog(
@@ -215,7 +195,7 @@ class EvidenceHelper {
                   child: InteractiveViewer(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
-                      child: Image.file(file, fit: BoxFit.contain),
+                      child: Image.memory(bytes, fit: BoxFit.contain),
                     ),
                   ),
                 ),
@@ -227,9 +207,7 @@ class EvidenceHelper {
       return;
     }
 
-    if (isPdfPath(resolvedPath) && context.mounted) {
-      final bytes = await file.readAsBytes();
-      if (!context.mounted) return;
+    if (isPdfPath(filePath) && context.mounted) {
       await PdfActionsHelper.preview(
         context,
         title: name,
@@ -239,12 +217,15 @@ class EvidenceHelper {
       return;
     }
 
+    // External apps (e.g. Word) require a file path; use OS temp directory.
+    final tempFile = File(p.join(Directory.systemTemp.path, name));
+    await tempFile.writeAsBytes(bytes, flush: true);
     if (Platform.isWindows) {
-      await Process.run('cmd', ['/c', 'start', '', resolvedPath]);
+      await Process.run('cmd', ['/c', 'start', '', tempFile.path]);
     } else if (Platform.isMacOS) {
-      await Process.run('open', [resolvedPath]);
+      await Process.run('open', [tempFile.path]);
     } else {
-      await Process.run('xdg-open', [resolvedPath]);
+      await Process.run('xdg-open', [tempFile.path]);
     }
   }
 }

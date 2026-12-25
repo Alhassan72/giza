@@ -25,11 +25,10 @@ class ServerSyncService {
 
   Future<void> pushAuditToServer(int auditId) =>
       _auditSync.pushAuditToServer(auditId);
-  Future<void> syncPendingAudits() => _auditSync.syncPendingAudits();
   Future<Map<int, LockedProcessInfo>> getLockedProcessesForCurrentCycle({
     String? targetYear,
   }) => _auditSync.getLockedProcessesForCurrentCycle(targetYear: targetYear);
-  Future<({bool claimed, String? holderName, String? auditNumber})>
+  Future<({bool claimed, bool reopened, String? holderName, String? auditNumber})>
   claimProcessForAudit({
     required int auditorId,
     required String auditorName,
@@ -51,6 +50,10 @@ class ServerSyncService {
     processCode: processCode,
     plannedDate: plannedDate,
   );
+  Future<bool> toggleAuditStatus(String auditNumber, {required bool reopen}) =>
+      _auditSync.toggleAuditStatus(auditNumber, reopen: reopen);
+  Future<bool> releaseAuditLock(String auditNumber) =>
+      _auditSync.releaseAuditLock(auditNumber);
   Future<({bool claimed, String? requestNumber, String? requesterName})>
   claimNonConformityForCar({
     required String auditNumber,
@@ -82,8 +85,6 @@ class ServerSyncService {
       _auditSync.getNextCorrectiveActionNumber();
   Future<List<AuditModel>> loadAllSavedAuditsMerged() =>
       _auditSync.loadAllSavedAuditsMerged();
-  Future<int?> ensureAuditInLocalDb(AuditModel audit) =>
-      _auditSync.ensureAuditInLocalDb(audit);
   Future<int?> ensureAuditInLocalDbByNumber(String auditNumber) =>
       _auditSync.ensureAuditInLocalDbByNumber(auditNumber);
   Future<List<NonConformityItemSummary>> loadAllNonConformityItems() =>

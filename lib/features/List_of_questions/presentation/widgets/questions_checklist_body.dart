@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/form_header_card.dart';
+import '../../../../core/widgets/read_only_banner.dart';
+import '../../../../shared/constants/audit_status.dart';
 import '../../../../shared/entities/audit_entity.dart';
 import '../../../../shared/entities/question_item_entity.dart';
 import '../cubit/questions_state.dart';
@@ -43,6 +45,11 @@ class QuestionsChecklistBody extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (!isManager && AuditStatus.isApproved(loaded.audit.status))
+                  const ReadOnlyBanner(
+                    message:
+                        'هذه المراجعة معتمدة ومغلقة — يمكنك استعراضها فقط ولا يمكن التعديل عليها إلا بعد فتحها من المدير.',
+                  ),
                 const FormHeaderCard(
                   title: 'قائمة الأسئلة للمراجعة الداخلية',
                   formCode: 'QSE:04 / F: 06',

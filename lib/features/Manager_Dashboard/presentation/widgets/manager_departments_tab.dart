@@ -8,13 +8,8 @@ import 'manager_department_dialogs.dart';
 
 class ManagerDepartmentsTab extends StatelessWidget {
   final List<DepartmentEntity> departments;
-  final String currentCycle;
 
-  const ManagerDepartmentsTab({
-    super.key,
-    required this.departments,
-    required this.currentCycle,
-  });
+  const ManagerDepartmentsTab({super.key, required this.departments});
 
   @override
   Widget build(BuildContext context) {
@@ -39,25 +34,12 @@ class ManagerDepartmentsTab extends StatelessWidget {
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'الإدارات والعمليات ودورة المراجعة',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        Text(
-                          'الدورة الحالية: $currentCycle',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: AppColors.primaryMaroon,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+                    const Text(
+                      'الإدارات والعمليات',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     ElevatedButton.icon(
                       onPressed: () =>

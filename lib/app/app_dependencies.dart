@@ -68,7 +68,6 @@ class AppDependencies {
     final syncService = ServerSyncService(db);
 
     unawaited(ArabicPdfService.getArabicTheme());
-    unawaited(syncService.syncPendingAudits());
 
     final authRepo = AuthRepositoryImpl(
       AuthLocalDataSourceImpl(db, syncService),

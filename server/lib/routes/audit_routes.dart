@@ -2,6 +2,7 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 import '../db/server_database.dart';
+import '../utils/auth_service.dart';
 import '../utils/json_response.dart';
 
 const Set<String> _lockingStatuses = {
@@ -85,9 +86,49 @@ Router auditRoutes(ServerDatabase serverDb) {
           final row = existing.first;
           return (
             conflict: true,
+            reopened: false,
             auditNumber: row['audit_number'] as String,
             holderName: row['auditor_name'] as String,
             status: row['status'] as String,
+          );
+        }
+
+        // Reuse any reopened audit so previous data stays intact.
+        final reopened = db.select(
+          '''
+          SELECT id, audit_number
+          FROM audits
+          WHERE process_id = ? AND audit_cycle = ? AND status = 'مفتوحة للتعديل'
+          ORDER BY updated_at DESC
+          LIMIT 1
+          ''',
+          [processId, cycle],
+        );
+        final nowIso = DateTime.now().toIso8601String();
+        if (reopened.isNotEmpty) {
+          final id = reopened.first['id'] as int;
+          final auditNum = reopened.first['audit_number'] as String;
+          db.execute(
+            '''
+            UPDATE audits
+            SET auditor_id = ?, auditor_name = ?, auditor_username = ?,
+                status = 'قائمة الأسئلة قيد التنفيذ', updated_at = ?
+            WHERE id = ?
+            ''',
+            [
+              body['auditor_id'] ?? 0,
+              auditorName,
+              auditorUsername,
+              nowIso,
+              id,
+            ],
+          );
+          return (
+            conflict: false,
+            reopened: true,
+            auditNumber: auditNum,
+            holderName: auditorName,
+            status: 'قائمة الأسئلة قيد التنفيذ',
           );
         }
 
@@ -100,7 +141,6 @@ Router auditRoutes(ServerDatabase serverDb) {
             : 'IA';
         final year = DateTime.now().year;
         final auditNumber = '$prefix-$year-${nextSeq.toString().padLeft(3, '0')}';
-        final nowIso = DateTime.now().toIso8601String();
 
         db.execute(
           '''
@@ -131,6 +171,7 @@ Router auditRoutes(ServerDatabase serverDb) {
 
         return (
           conflict: false,
+          reopened: false,
           auditNumber: auditNumber,
           holderName: auditorName,
           status: 'قائمة الأسئلة قيد التنفيذ',
@@ -149,7 +190,70 @@ Router auditRoutes(ServerDatabase serverDb) {
       return jsonOk({
         'status': 'claimed',
         'audit_number': result.auditNumber,
+        'reopened': result.reopened,
       }, status: 201);
+    } on FormatException catch (e) {
+      return jsonError(e.message, status: 400);
+    }
+  });
+
+  router.post('/api/audits/toggle-status', (Request request) async {
+    if (!AuthService.isManager(request)) {
+      return jsonError('Manager role required', status: 403);
+    }
+    try {
+      final body = await readJsonBody(request);
+      final auditNumber = (body['audit_number'] as String? ?? '').trim();
+      final action = (body['action'] as String? ?? '').trim();
+      if (auditNumber.isEmpty || (action != 'reopen' && action != 'close')) {
+        return jsonError('audit_number and action (reopen|close) required', status: 400);
+      }
+      final newStatus = action == 'reopen' ? 'مفتوحة للتعديل' : 'تمت الموافقة';
+      final nowIso = DateTime.now().toIso8601String();
+      final db = serverDb.db;
+      final rows = db.select(
+        'SELECT id FROM audits WHERE audit_number = ? LIMIT 1',
+        [auditNumber],
+      );
+      if (rows.isEmpty) return jsonError('Audit not found', status: 404);
+      db.execute(
+        'UPDATE audits SET status = ?, updated_at = ? WHERE id = ?',
+        [newStatus, nowIso, rows.first['id']],
+      );
+      return jsonOk({
+        'status': 'ok',
+        'audit_number': auditNumber,
+        'new_status': newStatus,
+      });
+    } on FormatException catch (e) {
+      return jsonError(e.message, status: 400);
+    }
+  });
+
+  router.post('/api/audits/release', (Request request) async {
+    if (!AuthService.isManager(request)) {
+      return jsonError('Manager role required', status: 403);
+    }
+    try {
+      final body = await readJsonBody(request);
+      final auditNumber = (body['audit_number'] as String? ?? '').trim();
+      if (auditNumber.isEmpty) {
+        return jsonError('audit_number is required', status: 400);
+      }
+      final db = serverDb.db;
+      final rows = db.select(
+        'SELECT id, status FROM audits WHERE audit_number = ? LIMIT 1',
+        [auditNumber],
+      );
+      if (rows.isEmpty) {
+        return jsonError('Audit not found', status: 404);
+      }
+      final status = (rows.first['status'] as String?) ?? '';
+      if (status == 'تمت الموافقة' || status == 'مكتملة') {
+        return jsonError('Cannot release an already approved audit', status: 400);
+      }
+      db.execute('DELETE FROM audits WHERE id = ?', [rows.first['id']]);
+      return jsonOk({'status': 'released', 'audit_number': auditNumber});
     } on FormatException catch (e) {
       return jsonError(e.message, status: 400);
     }

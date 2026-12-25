@@ -94,7 +94,7 @@ class AuditReportActionsBar extends StatelessWidget {
           )
         else
           ElevatedButton.icon(
-            onPressed: isSaving ? null : onCompleteAudit,
+            onPressed: (isSaving || isCompleted) ? null : onCompleteAudit,
             icon: isSaving
                 ? const SizedBox(
                     width: 16,
@@ -104,9 +104,16 @@ class AuditReportActionsBar extends StatelessWidget {
                       color: Colors.white,
                     ),
                   )
-                : const Icon(Icons.send_outlined, size: 18),
+                : Icon(
+                    isCompleted ? Icons.lock_outline : Icons.send_outlined,
+                    size: 18,
+                  ),
             label: Text(
-              isSaving ? 'جاري الحفظ والإرسال...' : 'حفظ وإرسال للمدير',
+              isCompleted
+                  ? 'معتمدة ومغلقة (للقراءة فقط)'
+                  : isSaving
+                  ? 'جاري الحفظ والإرسال...'
+                  : 'حفظ وإرسال للمدير',
             ),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primaryMaroon,

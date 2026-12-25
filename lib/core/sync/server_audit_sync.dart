@@ -1,5 +1,6 @@
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../../shared/constants/audit_status.dart';
 import '../../shared/models/audit_model.dart';
 import '../../shared/models/corrective_action_model.dart';
 import '../database/app_database.dart';
@@ -55,7 +56,7 @@ class ServerAuditSync {
       );
 
       final folderPath =
-          'audits/${audit.departmentName}/${audit.processName}/${audit.auditNumber}';
+          '${audit.departmentName}/${audit.processName}/${audit.auditNumber}/قائمة الأسئلة';
       final items = <Map<String, dynamic>>[];
       for (final row in rawItems) {
         final mutable = Map<String, dynamic>.from(row);
@@ -111,33 +112,13 @@ class ServerAuditSync {
     } catch (_) {}
   }
 
-  Future<void> syncPendingAudits() async {
-    final db = await database.database;
-    final pending = await db.query(
-      'audits',
-      columns: ['id'],
-      where: "sync_status != 'synced'",
-    );
-    for (final row in pending) {
-      final id = row['id'] as int?;
-      if (id != null) await pushAuditToServer(id);
-    }
-  }
-
-  static const Set<String> _lockingStatuses = {
-    'قيد التنفيذ',
-    'قائمة الأسئلة قيد التنفيذ',
-    'قائمة الأسئلة مكتملة',
-    'تقرير المراجعة قيد التنفيذ',
-    'تحت الانتظار',
-    'تحتاج إعادة نظر',
-    'تمت الموافقة',
-    'مكتملة',
-  };
+  static const Set<String> _lockingStatuses = AuditStatus.lockingStatuses;
 
   /// Atomically reserves a process on the server before an auditor starts.
   /// Returns `claimed: false` if another auditor already claimed it.
-  Future<({bool claimed, String? holderName, String? auditNumber})>
+  Future<
+    ({bool claimed, bool reopened, String? holderName, String? auditNumber})
+  >
   claimProcessForAudit({
     required int auditorId,
     required String auditorName,
@@ -169,27 +150,80 @@ class ServerAuditSync {
         },
       );
       if (res == null) {
-        return (claimed: true, holderName: null, auditNumber: null);
+        return (
+          claimed: true,
+          reopened: false,
+          holderName: null,
+          auditNumber: null,
+        );
       }
       if (res.statusCode == 409) {
         return (
           claimed: false,
+          reopened: false,
           holderName: res.body?['auditor_name'] as String?,
           auditNumber: res.body?['audit_number'] as String?,
         );
       }
       final auditNum = res.body?['audit_number'] as String?;
+      final isReopened = res.body?['reopened'] == true;
       final ok = res.statusCode >= 200 && res.statusCode < 300;
       if (ok && auditNum != null && auditNum.isNotEmpty) {
         _claimedAuditNumbers[processId] = auditNum;
       }
       return (
         claimed: ok,
+        reopened: isReopened,
         holderName: null,
         auditNumber: auditNum,
       );
     } catch (_) {
-      return (claimed: true, holderName: null, auditNumber: null);
+      return (
+        claimed: true,
+        reopened: false,
+        holderName: null,
+        auditNumber: null,
+      );
+    }
+  }
+
+  /// Toggles an audit between `'مفتوحة للتعديل'` (`reopen`) and `'تمت الموافقة'` (`close`).
+  Future<bool> toggleAuditStatus(
+    String auditNumber, {
+    required bool reopen,
+  }) async {
+    try {
+      final serverUrl = await configSync.getServerUrl();
+      final res = await ApiClient.instance.postJson(
+        serverUrl,
+        '/api/audits/toggle-status',
+        {'audit_number': auditNumber, 'action': reopen ? 'reopen' : 'close'},
+      );
+      return res != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Releases a claimed/unapproved audit lock so another auditor can take the process.
+  Future<bool> releaseAuditLock(String auditNumber) async {
+    try {
+      final serverUrl = await configSync.getServerUrl();
+      final res = await ApiClient.instance.postJson(
+        serverUrl,
+        '/api/audits/release',
+        {'audit_number': auditNumber},
+      );
+      if (res == null) return false;
+      final db = await database.database;
+      await db.delete(
+        'audits',
+        where: 'audit_number = ?',
+        whereArgs: [auditNumber],
+      );
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -232,11 +266,7 @@ class ServerAuditSync {
       if (ok && reqNum != null && reqNum.isNotEmpty && auditNumber.isNotEmpty) {
         _claimedCarNumbers[auditNumber] = reqNum;
       }
-      return (
-        claimed: ok,
-        requestNumber: reqNum,
-        requesterName: null,
-      );
+      return (claimed: ok, requestNumber: reqNum, requesterName: null);
     } catch (_) {
       return (claimed: true, requestNumber: null, requesterName: null);
     }
@@ -287,6 +317,25 @@ class ServerAuditSync {
     );
   }
 
+  ServerAuditSummary _summaryFromMap(Map<String, dynamic> a) {
+    return ServerAuditSummary(
+      auditNumber: a['audit_number'] as String,
+      auditorName: a['auditor_name'] as String,
+      auditorUsername: (a['auditor_username'] as String?) ?? '',
+      departmentName: a['department_name'] as String,
+      processName: a['process_name'] as String,
+      processCode: a['process_code'] as String,
+      plannedDate: a['planned_date'] as String,
+      status: a['status'] as String,
+      auditCycle:
+          (a['audit_cycle'] as String?) ?? ServerConfigSync.defaultCycle,
+      updatedAt: a['updated_at'] as String,
+      questionsCount: (a['questions_count'] as int?) ?? 0,
+      hasReport: a['has_report'] == true || a['has_report'] == 1,
+      nonConformitiesCount: (a['non_conformities_count'] as int?) ?? 0,
+    );
+  }
+
   Future<List<ServerAuditSummary>> loadAllAuditsForManager() async {
     try {
       final serverUrl = await configSync.getServerUrl();
@@ -294,29 +343,11 @@ class ServerAuditSync {
       if (data != null) {
         final rows = (data['audits'] as List<dynamic>? ?? [])
             .cast<Map<String, dynamic>>();
-        return rows.map((a) {
-          return ServerAuditSummary(
-            auditNumber: a['audit_number'] as String,
-            auditorName: a['auditor_name'] as String,
-            auditorUsername: (a['auditor_username'] as String?) ?? '',
-            departmentName: a['department_name'] as String,
-            processName: a['process_name'] as String,
-            processCode: a['process_code'] as String,
-            plannedDate: a['planned_date'] as String,
-            status: a['status'] as String,
-            auditCycle:
-                (a['audit_cycle'] as String?) ?? ServerConfigSync.defaultCycle,
-            updatedAt: a['updated_at'] as String,
-            questionsCount: (a['questions_count'] as int?) ?? 0,
-            hasReport: a['has_report'] == true || a['has_report'] == 1,
-            nonConformitiesCount:
-                (a['non_conformities_count'] as int?) ?? 0,
-          );
-        }).toList();
+        return rows.map(_summaryFromMap).toList();
       }
     } catch (_) {}
 
-    // Fallback to local SQLite when server is unreachable.
+    // Fallback to in-memory DB when server response is unavailable.
     final db = await database.database;
     final rows = await db.rawQuery('''
       SELECT
@@ -327,24 +358,7 @@ class ServerAuditSync {
       FROM audits a
       ORDER BY a.updated_at DESC
     ''');
-    return rows.map((a) {
-      return ServerAuditSummary(
-        auditNumber: a['audit_number'] as String,
-        auditorName: a['auditor_name'] as String,
-        auditorUsername: (a['auditor_username'] as String?) ?? '',
-        departmentName: a['department_name'] as String,
-        processName: a['process_name'] as String,
-        processCode: a['process_code'] as String,
-        plannedDate: a['planned_date'] as String,
-        status: a['status'] as String,
-        auditCycle:
-            (a['audit_cycle'] as String?) ?? ServerConfigSync.defaultCycle,
-        updatedAt: a['updated_at'] as String,
-        questionsCount: (a['questions_count'] as int?) ?? 0,
-        hasReport: (a['has_report'] as int? ?? 0) == 1,
-        nonConformitiesCount: (a['non_conformities_count'] as int?) ?? 0,
-      );
-    }).toList();
+    return rows.map(_summaryFromMap).toList();
   }
 
   Future<void> pushCorrectiveActionToServer(CorrectiveActionModel car) async {
@@ -368,10 +382,28 @@ class ServerAuditSync {
 
       final payload = Map<String, dynamic>.from(car.toMap());
       payload['audit_number'] = auditNumber;
+      var folderPath = 'إجراءات تصحيحية عامة/${car.requestNumber}';
+      if (auditNumber.isNotEmpty) {
+        final aRows = await db.query(
+          'audits',
+          columns: ['department_name', 'process_name'],
+          where: 'audit_number = ?',
+          whereArgs: [auditNumber],
+          limit: 1,
+        );
+        if (aRows.isNotEmpty) {
+          final dept = (aRows.first['department_name'] as String?) ?? '';
+          final proc = (aRows.first['process_name'] as String?) ?? '';
+          if (dept.isNotEmpty && proc.isNotEmpty) {
+            folderPath =
+                '$dept/$proc/$auditNumber/الإجراءات التصحيحية/${car.requestNumber}';
+          }
+        }
+      }
       final uploadedEv = await EvidenceHelper.uploadIfLocal(
         car.verificationEvidence,
         serverUrl: serverUrl,
-        folderPath: 'corrective_actions/${car.requestNumber}',
+        folderPath: folderPath,
       );
       if (uploadedEv != car.verificationEvidence) {
         payload['verification_evidence'] = uploadedEv;
@@ -400,8 +432,8 @@ class ServerAuditSync {
       final serverUrl = await configSync.getServerUrl();
       final query =
           (requesterUsername != null && requesterUsername.trim().isNotEmpty)
-              ? '?requester_username=${Uri.encodeQueryComponent(requesterUsername.trim())}'
-              : '';
+          ? '?requester_username=${Uri.encodeQueryComponent(requesterUsername.trim())}'
+          : '';
       final data = await ApiClient.instance.getJson(
         serverUrl,
         '/api/corrective-actions$query',
@@ -549,6 +581,7 @@ class ServerAuditSync {
             Map<String, dynamic>.from(car)
               ..remove('id')
               ..remove('audit_number')
+              ..remove('nc_key')
               ..['audit_id'] = targetId,
             conflictAlgorithm: ConflictAlgorithm.ignore,
           );
@@ -571,9 +604,6 @@ class ServerAuditSync {
       return localId;
     }
   }
-
-  Future<int?> ensureAuditInLocalDb(AuditModel audit) =>
-      ensureAuditInLocalDbByNumber(audit.auditNumber);
 
   /// Loads all non-compliant question items (`is_compliant == 0`) across
   /// local SQLite and synced server audits.

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/utils/app_theme.dart';
 import '../../../../core/widgets/field_note_button.dart';
 import '../../../../core/widgets/form_header_card.dart';
+import '../../../../core/widgets/read_only_banner.dart';
+import '../../../../shared/constants/audit_status.dart';
 import '../../../../shared/entities/user_entity.dart';
 import '../cubit/audit_report_state.dart';
 import 'audit_report_actions_bar.dart';
@@ -59,11 +61,23 @@ class AuditReportCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isManager = user.isManager;
+    final isCompleted =
+        AuditStatus.isApproved(loaded.audit.status) || loaded.isCompleted;
+    final isReadOnly = !isManager && isCompleted;
     final notes = ReviewNotes(
       isManager: isManager,
       notes: loaded.notes,
       onSaveNote: onSaveNote,
     );
+    void notifyReadOnly() {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('هذه المراجعة معتمدة ومغلقة (عرض للقراءة فقط).'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -76,6 +90,11 @@ class AuditReportCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (isReadOnly)
+              const ReadOnlyBanner(
+                message:
+                    'هذه المراجعة معتمدة ومغلقة — يمكنك استعراض التقرير فقط ولا يمكن التعديل عليه إلا بعد فتحها من المدير.',
+              ),
             const FormHeaderCard(
               title: 'تقرير مراجعة جودة',
               formCode: 'QSE:04 / F: 10',
@@ -83,7 +102,12 @@ class AuditReportCard extends StatelessWidget {
               formRetention: 'سنتين',
             ),
             const SizedBox(height: 18),
-            AuditReportMetadataGrid(
+            AbsorbPointer(
+              absorbing: isReadOnly,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AuditReportMetadataGrid(
               report: loaded.report,
               auditDateCtrl: ctrls.auditDate,
               auditNumberCtrl: ctrls.auditNumber,
@@ -135,19 +159,21 @@ class AuditReportCard extends StatelessWidget {
                 'فرص التحسين / الملاحظات العامة',
               ),
             ),
+                ],
+              ),
+            ),
             const SizedBox(height: 20),
             const Divider(height: 1, color: AppColors.border),
             const SizedBox(height: 16),
             AuditReportActionsBar(
               isSaving: loaded.isSaving,
-              isCompleted:
-                  loaded.audit.status == 'تمت الموافقة' || loaded.isCompleted,
+              isCompleted: isCompleted,
               isManager: isManager,
-              onSave: onSave,
+              onSave: isReadOnly ? notifyReadOnly : onSave,
               onPreview: onPreview,
               onExportPdf: onExportPdf,
               onPrint: onPrint,
-              onCompleteAudit: onCompleteAudit,
+              onCompleteAudit: isReadOnly ? notifyReadOnly : onCompleteAudit,
               onRequestRevision: onRequestRevision,
               onApproveAudit: onApproveAudit,
             ),

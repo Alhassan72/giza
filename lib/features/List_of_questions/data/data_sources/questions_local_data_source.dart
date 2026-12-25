@@ -161,7 +161,7 @@ class QuestionsLocalDataSourceImpl implements QuestionsLocalDataSource {
     });
 
     if (syncService != null) {
-      unawaited(syncService!.pushAuditToServer(auditId));
+      await syncService!.pushAuditToServer(auditId);
     }
 
     return loadAuditById(auditId);

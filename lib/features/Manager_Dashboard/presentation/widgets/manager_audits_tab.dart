@@ -61,6 +61,8 @@ class ManagerAuditsTab extends StatelessWidget {
                       ManagerAuditsTable(
                         items: filtered,
                         onOpenAuditNumber: onOpenAuditNumber,
+                        onReleaseAuditLock: cubit.releaseAuditLock,
+                        onToggleAuditStatus: cubit.toggleAuditStatus,
                       ),
                   ],
                 ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/navigation/sidebar_section.dart';
+import '../../../../shared/constants/audit_status.dart';
 import '../../../../shared/entities/user_entity.dart';
 import '../controllers/questions_page_actions.dart';
 import '../cubit/questions_cubit.dart';
@@ -43,7 +44,19 @@ class _QuestionsPageViewState extends State<QuestionsPageView> {
   @override
   Widget build(BuildContext context) {
     final loaded = widget.loaded;
-    final isRevision = loaded.audit.status == 'تحتاج إعادة نظر';
+    final isRevision = AuditStatus.isRevision(loaded.audit.status);
+    final isApproved = AuditStatus.isApproved(loaded.audit.status);
+    final isReadOnly = !widget.user.isManager && isApproved;
+
+    void notifyReadOnly() {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('هذه المراجعة معتمدة ومغلقة (عرض للقراءة فقط).'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+
     return Column(
       children: [
         QuestionsTopBar(
@@ -51,7 +64,7 @@ class _QuestionsPageViewState extends State<QuestionsPageView> {
           isSaving: loaded.isSaving,
           formCode: loaded.audit.formCode,
           onBack: () => Navigator.of(context).pop(),
-          onSave: () => _actions.save(context),
+          onSave: isReadOnly ? notifyReadOnly : () => _actions.save(context),
           onRequestRevision: widget.user.isManager
               ? () => _actions.requestRevision(context, loaded)
               : null,
@@ -72,13 +85,20 @@ class _QuestionsPageViewState extends State<QuestionsPageView> {
             isManager: widget.user.isManager,
             onSaveNote: (key, label, note) =>
                 _actions.saveFieldNote(context, loaded, key, label, note),
-            onAuditChanged: (audit) =>
-                context.read<QuestionsCubit>().updateAuditMetadata(audit),
-            onAddItem: () => context.read<QuestionsCubit>().addItem(),
-            onUpdateItem: (index, updated) =>
-                context.read<QuestionsCubit>().updateItem(index, updated),
-            onRemoveItem: (index) =>
-                context.read<QuestionsCubit>().removeItem(index),
+            onAuditChanged: isReadOnly
+                ? (_) {}
+                : (audit) =>
+                      context.read<QuestionsCubit>().updateAuditMetadata(audit),
+            onAddItem: isReadOnly
+                ? notifyReadOnly
+                : () => context.read<QuestionsCubit>().addItem(),
+            onUpdateItem: isReadOnly
+                ? (_, _) {}
+                : (index, updated) =>
+                      context.read<QuestionsCubit>().updateItem(index, updated),
+            onRemoveItem: isReadOnly
+                ? (_) => notifyReadOnly()
+                : (index) => context.read<QuestionsCubit>().removeItem(index),
           ),
         ),
       ],

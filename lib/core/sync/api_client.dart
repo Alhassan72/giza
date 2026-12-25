@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 /// Lightweight HTTP client for communicating with the GIZA AuditFlow server.
+/// Attaches Bearer auth token automatically and tracks live connectivity.
 class ApiClient {
   ApiClient._();
 
@@ -14,6 +16,17 @@ class ApiClient {
   static const Duration uploadTimeout = Duration(seconds: 60);
 
   final http.Client _client = http.Client();
+  final ValueNotifier<bool> isServerOffline = ValueNotifier<bool>(false);
+  String? _authToken;
+
+  void setAuthToken(String? token) => _authToken = token;
+  void clearAuthToken() => _authToken = null;
+
+  Map<String, String> _authHeaders([Map<String, String>? extra]) => {
+    if (_authToken != null && _authToken!.isNotEmpty)
+      'Authorization': 'Bearer $_authToken',
+    ...?extra,
+  };
 
   static String normalizeBaseUrl(String raw) {
     var url = raw.trim();
@@ -29,18 +42,25 @@ class ApiClient {
 
   Future<bool> checkHealth(String baseUrl) async {
     final data = await getJson(baseUrl, '/api/health');
-    return data != null && data['status'] == 'ok';
+    final ok = data != null && data['status'] == 'ok';
+    isServerOffline.value = !ok;
+    return ok;
   }
 
   Future<Map<String, dynamic>?> getJson(String baseUrl, String path) async {
     try {
       final res = await _client
-          .get(_uri(baseUrl, path), headers: {'Accept': 'application/json'})
+          .get(
+            _uri(baseUrl, path),
+            headers: _authHeaders({'Accept': 'application/json'}),
+          )
           .timeout(defaultTimeout);
+      isServerOffline.value = false;
       if (res.statusCode < 200 || res.statusCode >= 300) return null;
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
       return decoded is Map<String, dynamic> ? decoded : null;
     } catch (_) {
+      isServerOffline.value = true;
       return null;
     }
   }
@@ -66,13 +86,14 @@ class ApiClient {
       final res = await _client
           .post(
             _uri(baseUrl, path),
-            headers: {
+            headers: _authHeaders({
               'Content-Type': 'application/json; charset=utf-8',
               'Accept': 'application/json',
-            },
+            }),
             body: jsonEncode(body),
           )
           .timeout(defaultTimeout);
+      isServerOffline.value = false;
       Map<String, dynamic>? parsed;
       try {
         final decoded = jsonDecode(utf8.decode(res.bodyBytes));
@@ -80,6 +101,7 @@ class ApiClient {
       } catch (_) {}
       return (statusCode: res.statusCode, body: parsed);
     } catch (_) {
+      isServerOffline.value = true;
       return null;
     }
   }
@@ -95,16 +117,16 @@ class ApiClient {
       final file = File(filePath);
       if (!await file.exists()) return null;
       final bytes = await file.readAsBytes();
-      final headers = <String, String>{
+      final headers = _authHeaders({
         'Content-Type': 'application/octet-stream',
         'X-File-Name': Uri.encodeComponent(p.basename(filePath)),
-      };
-      if (folderPath != null && folderPath.trim().isNotEmpty) {
-        headers['X-Folder-Path'] = Uri.encodeComponent(folderPath.trim());
-      }
+        if (folderPath != null && folderPath.trim().isNotEmpty)
+          'X-Folder-Path': Uri.encodeComponent(folderPath.trim()),
+      });
       final res = await _client
           .post(_uri(baseUrl, '/api/files/upload'), headers: headers, body: bytes)
           .timeout(uploadTimeout);
+      isServerOffline.value = false;
       if (res.statusCode < 200 || res.statusCode >= 300) return null;
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
       if (decoded is Map<String, dynamic>) {
@@ -112,6 +134,7 @@ class ApiClient {
       }
       return null;
     } catch (_) {
+      isServerOffline.value = true;
       return null;
     }
   }
@@ -128,11 +151,13 @@ class ApiClient {
           .map(Uri.encodeComponent)
           .join('/');
       final res = await _client
-          .get(_uri(baseUrl, '/api/files/$encodedPath'))
+          .get(_uri(baseUrl, '/api/files/$encodedPath'), headers: _authHeaders())
           .timeout(uploadTimeout);
+      isServerOffline.value = false;
       if (res.statusCode < 200 || res.statusCode >= 300) return null;
       return res.bodyBytes;
     } catch (_) {
+      isServerOffline.value = true;
       return null;
     }
   }

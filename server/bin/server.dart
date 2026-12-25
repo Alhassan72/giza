@@ -7,12 +7,13 @@ import 'package:giza_server/routes/config_routes.dart';
 import 'package:giza_server/routes/file_routes.dart';
 import 'package:giza_server/routes/health_routes.dart';
 import 'package:giza_server/routes/notification_routes.dart';
+import 'package:giza_server/utils/auth_service.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_router/shelf_router.dart';
 
 Future<void> main(List<String> args) async {
-  final port = int.tryParse(Platform.environment['PORT'] ?? '') ?? 8080;
+  final port = int.tryParse(Platform.environment['PORT'] ?? '') ?? 8060;
   final serverDb = ServerDatabase.open();
 
   final app = Router()
@@ -25,6 +26,7 @@ Future<void> main(List<String> args) async {
 
   final handler = const Pipeline()
       .addMiddleware(logRequests())
+      .addMiddleware(AuthService.middleware(serverDb))
       .addHandler(app.call);
 
   final server = await shelf_io.serve(handler, InternetAddress.anyIPv4, port);
